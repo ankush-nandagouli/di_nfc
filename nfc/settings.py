@@ -10,15 +10,20 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-key-change-in-production")
 DEBUG = os.environ.get("DJANGO_DEBUG", "True") == "True"
 
-ALLOWED_HOSTS = [
-    "tap.dakshyaminnovations.in",
-    "localhost",
-    "127.0.0.1",
-]
+ALLOWED_HOSTS = ["*"]
+    # "tap.dakshyaminnovations.in",
+    # "localhost",
+    # "127.0.0.1",
+
 
 CSRF_TRUSTED_ORIGINS = [
     "https://tap.dakshyaminnovations.in",
     "https://dakshyaminnovations.in",
+    "https://*.vercel.app",
+    "https://*.dakshyaminnovations.in",
+    "https://dakshyaminnovations.in",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
 ]
 
 # Base URL used for NFC payloads, QR codes, and canonical tags
