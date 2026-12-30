@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>{{ business.business_name }}{% if business.city %} • {{ business.city }}{% endif %}</title>
+    <meta name="description" content="{{ business.tagline|default:business.business_name }}">
+    <meta name="theme-color" content="{{ business.accent_color }}">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+    <style>
+        :root { --accent: {{ business.accent_color }}; }
+        .bg-accent { background-color: var(--accent); }
+        .text-accent { color: var(--accent); }
+        .border-accent { border-color: var(--accent); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+
+{% with theme=business.theme_preset %}
+<body class="min-h-screen antialiased
+    {% if theme == 'dark' %}bg-neutral-950 text-neutral-100
+    {% elif theme == 'royal' %}bg-indigo-950 text-indigo-50
+    {% elif theme == 'emerald' %}bg-emerald-950 text-emerald-50
+    {% else %}bg-slate-100 text-slate-900{% endif %}">
+
+<main class="max-w-md mx-auto min-h-screen flex flex-col shadow-xl
+    {% if theme == 'dark' %}bg-neutral-900
+    {% elif theme == 'royal' %}bg-indigo-900/60
+    {% elif theme == 'emerald' %}bg-emerald-900/60
+    {% else %}bg-white{% endif %}">
+
+    {% if business.is_expired %}
+    <!-- Expired / Inactive Guard -->
+    <div class="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-5">
+        <div class="w-16 h-16 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+            <i data-lucide="clock-alert" class="w-8 h-8"></i>
+        </div>
+        <h1 class="text-xl font-bold">{{ business.business_name }}</h1>
+        <p class="text-sm opacity-75 leading-relaxed">
+            This digital card is temporarily paused or pending renewal. If you are the business owner, tap below to reactivate instantly.
+        </p>
+        <a href="{{ renewal_url }}" target="_blank" rel="noopener"
+           class="w-full py-3.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-semibold flex items-center justify-center gap-2 transition">
+            <i data-lucide="message-circle" class="w-5 h-5"></i>
+            Renew via WhatsApp
+        </a>
+        <p class="text-xs opacity-50 pt-4">
+            Powered by <a href="https://dakshyaminnovations.in" class="underline">Dakshyam Innovations</a>
+        </p>
+    </div>
+
+    {% else %}
+    <!-- Cover Banner & Header -->
+    <header class="relative">
+        <div class="h-36 w-full overflow-hidden bg-slate-800">
+            {% if business.resolved_banner_url %}
+                <img src="{{ business.resolved_banner_url }}" alt="{{ business.business_name }} cover"
+                     class="w-full h-full object-cover" loading="eager">
+            {% else %}
+                <div class="w-full h-full" style="background: linear-gradient(135deg, {{ business.accent_color }}, #0f172a);"></div>
+            {% endif %}
+        </div>
+
+        <div class="px-5 pb-4">
+            <div class="flex items-end justify-between -mt-12 mb-3">
+                <div class="w-24 h-24 rounded-full border-4 overflow-hidden bg-white shadow-md shrink-0
+                    {% if theme == 'dark' %}border-neutral-900{% elif theme == 'royal' %}border-indigo-950{% elif theme == 'emerald' %}border-emerald-950{% else %}border-white{% endif %}">
+                    {% if business.resolved_logo_url %}
+                        <img src="{{ business.resolved_logo_url }}" alt="{{ business.business_name }}" class="w-full h-full object-cover">
+                    {% else %}
+                        <div class="w-full h-full flex items-center justify-center font-bold text-2xl text-white bg-accent">
+                            {{ business.business_name|slice:":1"|upper }}
+                        </div>
+                    {% endif %}
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wide
+                    {% if theme == 'light' %}bg-slate-100 text-slate-700{% else %}bg-white/10 text-white{% endif %}">
+                    {{ business.category }}
+                </span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <h1 class="text-xl font-bold leading-tight">{{ business.business_name }}</h1>
+                <i data-lucide="badge-check" class="w-5 h-5 text-accent shrink-0"></i>
+            </div>
+            {% if business.tagline %}
+                <p class="text-sm opacity-80 mt-1">{{ business.tagline }}</p>
+            {% endif %}
+            {% if business.address or business.city %}
+                <p class="text-xs opacity-60 mt-1.5 flex items-center gap-1">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i>
+                    <span>{% if business.address %}{{ business.address }}, {% endif %}{{ business.city }}</span>
+                </p>
+            {% endif %}
+        </div>
+    </header>
+
+    <!-- Primary Quick Actions -->
+    <section class="px-5 pb-4 space-y-2.5">
+        {% if business.google_review_url %}
+        <a href="{{ business.google_review_url }}" target="_blank" rel="noopener"
+           class="w-full py-3 rounded-xl font-semibold text-sm text-white shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.98] bg-accent">
+            <i data-lucide="star" class="w-4 h-4 fill-current"></i>
+            Rate Us on Google
+        </a>
+        {% endif %}
+
+        <div class="grid grid-cols-4 gap-2">
+            <a href="https://wa.me/{{ business.clean_whatsapp }}" target="_blank" rel="noopener"
+               class="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-medium transition active:scale-95
+               {% if theme == 'light' %}bg-green-50 text-green-700 border border-green-100{% else %}bg-green-500/15 text-green-300 border border-green-500/25{% endif %}">
+                <i data-lucide="message-circle" class="w-5 h-5"></i>
+                <span>WhatsApp</span>
+            </a>
+
+            <a href="tel:{{ business.phone_number }}"
+               class="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-medium transition active:scale-95
+               {% if theme == 'light' %}bg-slate-50 text-slate-700 border border-slate-200{% else %}bg-white/10 text-white border border-white/10{% endif %}">
+                <i data-lucide="phone" class="w-5 h-5"></i>
+                <span>Call</span>
+            </a>
+
+            {% if business.google_maps_url %}
+            <a href="{{ business.google_maps_url }}" target="_blank" rel="noopener"
+               class="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-medium transition active:scale-95
+               {% if theme == 'light' %}bg-slate-50 text-slate-700 border border-slate-200{% else %}bg-white/10 text-white border border-white/10{% endif %}">
+                <i data-lucide="navigation" class="w-5 h-5"></i>
+                <span>Map</span>
+            </a>
+            {% else %}
+            <a href="https://www.google.com/maps/search/?api=1&query={{ business.business_name|urlencode }}+{{ business.city|urlencode }}" target="_blank" rel="noopener"
+               class="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-medium transition active:scale-95
+               {% if theme == 'light' %}bg-slate-50 text-slate-700 border border-slate-200{% else %}bg-white/10 text-white border border-white/10{% endif %}">
+                <i data-lucide="navigation" class="w-5 h-5"></i>
+                <span>Map</span>
+            </a>
+            {% endif %}
+
+            <a href="{% url 'download_vcard' business.slug %}"
+               class="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-medium transition active:scale-95
+               {% if theme == 'light' %}bg-slate-50 text-slate-700 border border-slate-200{% else %}bg-white/10 text-white border border-white/10{% endif %}">
+                <i data-lucide="user-plus" class="w-5 h-5"></i>
+                <span>Save</span>
+            </a>
+        </div>
+    </section>
+
+    <!-- Zero-Reload Tabs (Alpine.js) -->
+    <section x-data="{ tab: '{% if links %}links{% else %}catalogue{% endif %}', activeCat: 'all' }" class="flex-1 px-5 pb-6">
+        <div class="grid grid-cols-2 p-1 rounded-xl mb-4
+            {% if theme == 'light' %}bg-slate-100{% else %}bg-white/10{% endif %}">
+            <button @click="tab = 'links'"
+                    :class="tab === 'links' ? 'bg-accent text-white shadow-sm' : 'opacity-70'"
+                    class="py-2 rounded-lg text-sm font-semibold transition">
+                Links &amp; Socials
+            </button>
+            <button @click="tab = 'catalogue'"
+                    :class="tab === 'catalogue' ? 'bg-accent text-white shadow-sm' : 'opacity-70'"
+                    class="py-2 rounded-lg text-sm font-semibold transition">
+                Catalogue / Menu
+            </button>
+        </div>
+
+        <!-- Tab 1: Links & Socials -->
+        <div x-show="tab === 'links'" x-cloak class="space-y-2.5">
+            {% for link in links %}
+            <a href="{% url 'track_link' link.id %}" target="_blank" rel="noopener"
+               class="flex items-center gap-3.5 p-3.5 rounded-xl border transition active:scale-[0.98]
+               {% if link.is_featured %}border-accent{% endif %}
+               {% if theme == 'light' %}bg-white border-slate-200 hover:bg-slate-50{% else %}bg-white/5 border-white/10 hover:bg-white/10{% endif %}">
+                <div class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0
+                    {% if link.is_featured %}bg-accent text-white{% elif theme == 'light' %}bg-slate-100 text-slate-700{% else %}bg-white/10 text-white{% endif %}">
+                    <i data-lucide="{{ link.icon }}" class="w-5 h-5"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="font-semibold text-sm truncate">{{ link.title }}</div>
+                    {% if link.subtitle %}
+                        <div class="text-xs opacity-65 truncate">{{ link.subtitle }}</div>
+                    {% endif %}
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 opacity-50 shrink-0"></i>
+            </a>
+            {% empty %}
+            <div class="text-center py-8 text-sm opacity-60">
+                No additional links added yet.
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Tab 2: Catalogue / Menu -->
+        <div x-show="tab === 'catalogue'" x-cloak class="space-y-3">
+            {% if categories %}
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button @click="activeCat = 'all'"
+                        :class="activeCat === 'all' ? 'bg-accent text-white border-transparent' : 'opacity-75 border-current/20'"
+                        class="px-3.5 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap transition">
+                    All
+                </button>
+                {% for cat in categories %}
+                <button @click="activeCat = '{{ cat.id }}'"
+                        :class="activeCat === '{{ cat.id }}' ? 'bg-accent text-white border-transparent' : 'opacity-75 border-current/20'"
+                        class="px-3.5 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap transition">
+                    {{ cat.name }}
+                </button>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="grid grid-cols-2 gap-3">
+                {% for entry in catalogue_data %}
+                {% with item=entry.item %}
+                <div x-show="activeCat === 'all' || activeCat === '{{ item.category_id|default:'none' }}'"
+                     class="rounded-xl overflow-hidden border flex flex-col
+                     {% if theme == 'light' %}bg-white border-slate-200{% else %}bg-white/5 border-white/10{% endif %}">
+                    <div class="relative aspect-square bg-slate-200/40 overflow-hidden">
+                        {% if item.resolved_image_url %}
+                            <img src="{{ item.resolved_image_url }}" alt="{{ item.title }}"
+                                 loading="lazy" class="w-full h-full object-cover">
+                        {% else %}
+                            <div class="w-full h-full flex items-center justify-center opacity-30">
+                                <i data-lucide="image" class="w-8 h-8"></i>
+                            </div>
+                        {% endif %}
+                        {% if not item.in_stock %}
+                            <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-semibold">
+                                Out of Stock
+                            </span>
+                        {% elif item.offer_price %}
+                            <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-accent text-white text-[10px] font-semibold">
+                                Offer
+                            </span>
+                        {% endif %}
+                    </div>
+                    <div class="p-2.5 flex flex-col flex-1">
+                        <h3 class="text-xs font-semibold line-clamp-2 leading-snug">{{ item.title }}</h3>
+                        <div class="mt-1.5 flex items-baseline gap-1.5">
+                            <span class="text-sm font-bold">₹{{ item.display_price }}</span>
+                            {% if item.offer_price %}
+                                <span class="text-[11px] opacity-50 line-through">₹{{ item.price|floatformat:0 }}</span>
+                            {% endif %}
+                        </div>
+                        <a href="{{ entry.wa_url }}" target="_blank" rel="noopener"
+                           class="mt-2.5 w-full py-1.5 rounded-lg text-[11px] font-semibold text-center bg-green-600 hover:bg-green-500 text-white transition mt-auto">
+                            Enquire on WA
+                        </a>
+                    </div>
+                </div>
+                {% endwith %}
+                {% empty %}
+                <div class="col-span-2 text-center py-8 text-sm opacity-60">
+                    No catalogue items added yet.
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- Branded Footer -->
+    <footer class="py-4 text-center text-[11px] opacity-60 border-t
+        {% if theme == 'light' %}border-slate-100{% else %}border-white/10{% endif %}">
+        Powered by <a href="https://dakshyaminnovations.in" target="_blank" rel="noopener" class="font-semibold underline">Dakshyam Innovations</a>
+    </footer>
+</main>
+
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        if (window.lucide) lucide.createIcons();
+    });
+</script>
+</body>
+{% endwith %}
+</html>
