@@ -141,6 +141,31 @@ def download_vcard(request, slug):
 
 @staff_member_required
 def nfc_writer_view(request):
+    # Automatically uses the live domain (e.g., https://tap.dakshyaminnovations.in
+    # or https://your-project.vercel.app) instead of hardcoding 127.0.0.1
+    base_url = f"{request.scheme}://{request.get_host()}".rstrip("/")
+
+    businesses = BusinessPage.objects.all().order_by("business_name")
+    business_list = [
+        {
+            "id": b.id,
+            "serial": b.card_serial,
+            "name": b.business_name,
+            "slug": b.slug,
+            "city": b.city,
+            "nfc_url": f"{base_url}/{b.slug}/?s=n",
+            "qr_url": f"{base_url}/{b.slug}/?s=q",
+        }
+        for b in businesses
+    ]
+    return render(
+        request,
+        "cards/nfc_writer.html",
+        {
+            "businesses_json": json.dumps(business_list),
+            "base_url": base_url,
+        },
+    )
     base_url = getattr(settings, "SITE_BASE_URL", "https://tap.dakshyaminnovations.in").rstrip("/")
     businesses = BusinessPage.objects.all().order_by("business_name")
     business_list = [
