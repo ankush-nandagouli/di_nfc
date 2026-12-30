@@ -75,7 +75,7 @@ if DEBUG:
 else:
     DATABASES = {
         "default": dj_database_url.config(
-            default=os.environ.get("DATABASE_URL"),
+            default=os.environ.get("DATABASE_URL", "postgresql://postgres:2TQJjMttDWusd3Ep@db.tjbzkbssqbirekfnoiny.supabase.co:5432/postgres"),
             conn_max_age=600,
             ssl_require=True,
         )
