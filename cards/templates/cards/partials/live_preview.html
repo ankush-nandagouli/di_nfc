@@ -1,0 +1,70 @@
+{% with theme=business.theme_preset %}
+<div class="min-h-[540px] max-h-[680px] overflow-y-auto
+    {% if theme == 'dark' %}bg-neutral-900 text-neutral-100
+    {% elif theme == 'royal' %}bg-indigo-950 text-indigo-50
+    {% elif theme == 'emerald' %}bg-emerald-950 text-emerald-50
+    {% else %}bg-white text-slate-900{% endif %}">
+
+    <div class="h-24 w-full overflow-hidden bg-slate-800">
+        {% if business.resolved_banner_url %}
+            <img src="{{ business.resolved_banner_url }}" class="w-full h-full object-cover">
+        {% else %}
+            <div class="w-full h-full" style="background: linear-gradient(135deg, {{ business.accent_color }}, #0f172a);"></div>
+        {% endif %}
+    </div>
+
+    <div class="px-4 -mt-9 mb-3 flex items-end justify-between">
+        <div class="w-18 h-18 rounded-full border-4 overflow-hidden bg-white shadow" style="width:72px;height:72px;border-color:{% if theme == 'light' %}#fff{% else %}#111{% endif %}">
+            {% if business.resolved_logo_url %}
+                <img src="{{ business.resolved_logo_url }}" class="w-full h-full object-cover">
+            {% else %}
+                <div class="w-full h-full flex items-center justify-center font-bold text-xl text-white" style="background:{{ business.accent_color }}">
+                    {{ business.business_name|slice:":1"|upper }}
+                </div>
+            {% endif %}
+        </div>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-black/10">{{ business.category }}</span>
+    </div>
+
+    <div class="px-4 pb-4 space-y-3">
+        <div>
+            <h3 class="font-bold text-base leading-tight">{{ business.business_name }}</h3>
+            {% if business.tagline %}<p class="text-xs opacity-75">{{ business.tagline }}</p>{% endif %}
+        </div>
+
+        {% if links %}
+        <div class="space-y-1.5">
+            {% for link in links %}
+            <div class="flex items-center justify-between p-2.5 rounded-xl text-xs font-semibold border border-current/15">
+                <span class="truncate">{{ link.title }}</span>
+                <span class="opacity-50">↗</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if items %}
+        <div class="pt-1">
+            <div class="text-[10px] font-bold uppercase tracking-wider opacity-60 mb-2">Catalogue</div>
+            <div class="grid grid-cols-2 gap-2">
+                {% for item in items %}
+                <div class="rounded-lg overflow-hidden border border-current/15">
+                    <div class="aspect-square bg-slate-200/30 overflow-hidden">
+                        {% if item.resolved_image_url %}
+                            <img src="{{ item.resolved_image_url }}" class="w-full h-full object-cover">
+                        {% endif %}
+                    </div>
+                    <div class="p-1.5">
+                        <div class="text-[11px] font-semibold truncate">{{ item.title }}</div>
+                        {% if item.display_price %}
+                            <div class="text-[10px] font-bold" style="color:{{ business.accent_color }}">₹{{ item.display_price }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endwith %}

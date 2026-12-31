@@ -245,3 +245,58 @@ class TapLog(models.Model):
 
     def __str__(self):
         return f"{self.business.slug} [{self.source}] @ {self.timestamp:%Y-%m-%d %H:%M}"
+
+class CatalogueItem(models.Model):
+    business = models.ForeignKey(
+        BusinessPage, on_delete=models.CASCADE, related_name="catalogue_items"
+    )
+    category = models.ForeignKey(
+        CatalogueCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="items",
+    )
+    title = models.CharField(max_length=100)
+    description = models.CharField(max_length=220, blank=True)
+    price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Optional price in ₹ (leave blank for showcase items like florist works)",
+    )
+    offer_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Optional discounted price in ₹",
+    )
+    image = CloudinaryField(
+        "Product Image",
+        folder="dakshyam_nfc/catalogue",
+        blank=True,
+        null=True,
+    )
+    image_url = models.URLField(max_length=500, blank=True)
+    in_stock = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    @property
+    def resolved_image_url(self):
+        return self.image.url if self.image else (self.image_url or "")
+
+    @property
+    def display_price(self):
+        if self.offer_price is not None:
+            return f"{self.offer_price:.0f}" if self.offer_price == int(self.offer_price) else f"{self.offer_price:.2f}"
+        if self.price is not None:
+            return f"{self.price:.0f}" if self.price == int(self.price) else f"{self.price:.2f}"
+        return ""
+
+    def __str__(self):
+        return f"{self.title} ({self.display_price or 'Showcase'})"

@@ -6,8 +6,11 @@ from django.db.models import F
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from .models import BusinessPage, CustomLink, TapLog
-
-
+from datetime import date, timedelta
+from django.shortcuts import redirect
+from django.views.decorators.http import require_POST
+from .models import CatalogueCategory, CatalogueItem
+from django.db.models import Q, Sum
 def _detect_device(user_agent: str) -> str:
     ua = (user_agent or "").lower()
     if "iphone" in ua:
@@ -187,4 +190,247 @@ def nfc_writer_view(request):
             "businesses_json": json.dumps(business_list),
             "base_url": base_url,
         },
+    )
+
+@staff_member_required
+def business_create_view(request):
+    """Create a new business card and jump straight into the HTMX Studio."""
+    if request.method == "POST":
+        count = BusinessPage.objects.count() + 1
+        business = BusinessPage.objects.create(
+            card_serial=request.POST.get("card_serial") or f"DI-NFC-{count:03d}",
+            business_name=request.POST.get("business_name", "New Business").strip(),
+            category=request.POST.get("category", "Retail"),
+            tagline=request.POST.get("tagline", "").strip(),
+            city=request.POST.get("city", "Waraseoni").strip(),
+            whatsapp_number=request.POST.get("whatsapp_number", "").strip(),
+            phone_number=request.POST.get("phone_number", "").strip(),
+            accent_color=request.POST.get("accent_color", "#f59e0b"),
+            theme_preset=request.POST.get("theme_preset", "light"),
+            valid_until=request.POST.get("valid_until") or (date.today() + timedelta(days=365)),
+        )
+        if request.FILES.get("logo"):
+            business.logo = request.FILES["logo"]
+        if request.FILES.get("banner"):
+            business.banner = request.FILES["banner"]
+        business.save()
+        return redirect("business_studio", slug=business.slug)
+
+    default_serial = f"DI-NFC-{BusinessPage.objects.count() + 1:03d}"
+    default_valid = (date.today() + timedelta(days=365)).isoformat()
+    return render(
+        request,
+        "cards/business_create.html",
+        {"default_serial": default_serial, "default_valid": default_valid},
+    )
+
+
+@staff_member_required
+def business_studio_view(request, slug):
+    business = get_object_or_404(BusinessPage, slug=slug)
+    return render(
+        request,
+        "cards/business_studio.html",
+        {
+            "business": business,
+            "links": business.custom_links.all(),
+            "categories": business.categories.all(),
+            "items": business.catalogue_items.select_related("category").all(),
+        },
+    )
+
+
+@staff_member_required
+@require_POST
+def hx_update_business(request, slug):
+    business = get_object_or_404(BusinessPage, slug=slug)
+    for field in [
+        "business_name", "category", "tagline", "address", "city",
+        "whatsapp_number", "phone_number", "google_review_url",
+        "google_maps_url", "instagram_url", "website_url",
+        "theme_preset", "accent_color",
+    ]:
+        if field in request.POST:
+            setattr(business, field, request.POST.get(field, "").strip())
+
+    if request.FILES.get("logo"):
+        business.logo = request.FILES["logo"]
+    if request.FILES.get("banner"):
+        business.banner = request.FILES["banner"]
+    business.save()
+
+    return render(
+        request,
+        "cards/partials/live_preview.html",
+        {
+            "business": business,
+            "links": business.custom_links.all(),
+            "items": business.catalogue_items.select_related("category").all(),
+        },
+    )
+
+
+@staff_member_required
+def hx_live_preview(request, slug):
+    business = get_object_or_404(BusinessPage, slug=slug)
+    return render(
+        request,
+        "cards/partials/live_preview.html",
+        {
+            "business": business,
+            "links": business.custom_links.all(),
+            "items": business.catalogue_items.select_related("category").all(),
+        },
+    )
+
+
+@staff_member_required
+@require_POST
+def hx_add_link(request, slug):
+    business = get_object_or_404(BusinessPage, slug=slug)
+    title = request.POST.get("title", "").strip()
+    url = request.POST.get("url", "").strip()
+    if title and url:
+        CustomLink.objects.create(
+            business=business,
+            title=title,
+            subtitle=request.POST.get("subtitle", "").strip(),
+            url=url,
+            icon=request.POST.get("icon", "link"),
+            is_featured=request.POST.get("is_featured") == "on",
+        )
+    response = render(
+        request,
+        "cards/partials/links_list.html",
+        {"business": business, "links": business.custom_links.all()},
+    )
+    response["HX-Trigger"] = "refreshPreview"
+    return response
+
+
+@staff_member_required
+@require_POST
+def hx_delete_link(request, link_id):
+    link = get_object_or_404(CustomLink, pk=link_id)
+    business = link.business
+    link.delete()
+    response = render(
+        request,
+        "cards/partials/links_list.html",
+        {"business": business, "links": business.custom_links.all()},
+    )
+    response["HX-Trigger"] = "refreshPreview"
+    return response
+
+
+@staff_member_required
+@require_POST
+def hx_add_catalogue_item(request, slug):
+    business = get_object_or_404(BusinessPage, slug=slug)
+    title = request.POST.get("title", "").strip()
+    cat_name = request.POST.get("category_name", "").strip()
+    category = None
+    if cat_name:
+        category, _ = CatalogueCategory.objects.get_or_create(
+            business=business, name=cat_name
+        )
+
+    raw_price = request.POST.get("price", "").strip()
+    raw_offer = request.POST.get("offer_price", "").strip()
+
+    if title:
+        CatalogueItem.objects.create(
+            business=business,
+            category=category,
+            title=title,
+            description=request.POST.get("description", "").strip(),
+            price=raw_price if raw_price else None,
+            offer_price=raw_offer if raw_offer else None,
+            image=request.FILES.get("image"),
+            image_url=request.POST.get("image_url", "").strip(),
+            in_stock=True,
+        )
+
+    response = render(
+        request,
+        "cards/partials/catalogue_list.html",
+        {
+            "business": business,
+            "items": business.catalogue_items.select_related("category").all(),
+        },
+    )
+    response["HX-Trigger"] = "refreshPreview"
+    return response
+
+
+@staff_member_required
+@require_POST
+def hx_delete_catalogue_item(request, item_id):
+    item = get_object_or_404(CatalogueItem, pk=item_id)
+    business = item.business
+    item.delete()
+    response = render(
+        request,
+        "cards/partials/catalogue_list.html",
+        {
+            "business": business,
+            "items": business.catalogue_items.select_related("category").all(),
+        },
+    )
+    response["HX-Trigger"] = "refreshPreview"
+    return response
+
+def _filtered_businesses(request):
+    """Shared helper for dashboard initial load and HTMX live search."""
+    q = request.GET.get("q", "").strip()
+    category = request.GET.get("category", "").strip()
+    status = request.GET.get("status", "").strip()
+
+    qs = BusinessPage.objects.all().order_by("-created_at")
+
+    if q:
+        qs = qs.filter(
+            Q(business_name__icontains=q)
+            | Q(slug__icontains=q)
+            | Q(card_serial__icontains=q)
+            | Q(city__icontains=q)
+        )
+    if category:
+        qs = qs.filter(category=category)
+    if status == "active":
+        qs = qs.filter(is_active=True, valid_until__gte=date.today())
+    elif status == "expired":
+        qs = qs.filter(Q(is_active=False) | Q(valid_until__lt=date.today()))
+
+    return qs
+
+
+@staff_member_required
+def staff_dashboard_view(request):
+    all_cards = BusinessPage.objects.all()
+    total_cards = all_cards.count()
+    active_cards = all_cards.filter(is_active=True, valid_until__gte=date.today()).count()
+    total_taps = all_cards.aggregate(total=Sum("total_taps"))["total"] or 0
+
+    return render(
+        request,
+        "cards/staff_dashboard.html",
+        {
+            "businesses": _filtered_businesses(request),
+            "total_cards": total_cards,
+            "active_cards": active_cards,
+            "expired_cards": total_cards - active_cards,
+            "total_taps": total_taps,
+            "categories": BusinessPage.CATEGORY_CHOICES,
+        },
+    )
+
+
+@staff_member_required
+def hx_dashboard_cards(request):
+    """HTMX partial returning only the filtered card grid."""
+    return render(
+        request,
+        "cards/partials/dashboard_cards.html",
+        {"businesses": _filtered_businesses(request)},
     )
