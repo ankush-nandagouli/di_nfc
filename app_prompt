@@ -1,0 +1,214 @@
+# DI NFC — Android App Build Prompt & Complete REST API Reference
+
+Build a native Android application (Kotlin + Jetpack Compose + Material 3 + Retrofit/OkHttp + EncryptedSharedPreferences + Android `NfcAdapter` NDEF read/write) for **DI NFC — Dakshyam Innovations** that connects directly to the existing production backend API. **Do NOT create a second backend.**
+
+---
+
+## 1. Branding & Constants
+
+- **Brand:** DI NFC by Dakshyam Innovations
+- **Official Logo URL:** `https://res.cloudinary.com/dkmyl30gz/image/upload/v1794899741/media/branding/dc44d7ad84ed41dd8669cbd37fed7a5e_tlrwct.png`
+- **API Base URL:** Configure via `BuildConfig.API_BASE_URL` (e.g. `https://<your-deployed-domain>/api/v1`).
+- **Permanent Tap Base URL:** `https://tap.dakshyaminnovations.in` (overridable from `/settings`).
+- **Interactive OpenAPI Spec:** `GET /api/v1/openapi.json` (and Swagger UI at `/api/v1/docs`).
+
+---
+
+## 2. Authentication (Mobile Bearer Token Mode)
+
+The web app uses `HttpOnly` cookies. The **Android app** must send the header:
+
+```http
+X-Client-Type: mobile
+```
+
+on `POST /auth/login`, `POST /auth/register`, and `POST /auth/setup`.
+
+When `X-Client-Type: mobile` is present, the API returns `{ "user": { ... }, "token": "<opaque-session-token>" }`.
+
+- Store `token` securely in **EncryptedSharedPreferences** (never plaintext SharedPreferences).
+- Attach `Authorization: Bearer <token>` on every authenticated request via an OkHttp interceptor.
+- Do NOT hardcode any API keys, database URLs, or Cloudinary secrets in the Android APK.
+- Handle `401 UNAUTHORIZED` globally by clearing the stored token and navigating to the Login screen.
+
+---
+
+## 3. Standard Response & Error Envelopes
+
+Success:
+```json
+{
+  "success": true,
+  "data": { }
+}
+```
+
+Error:
+```json
+{
+  "success": false,
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Human readable message",
+    "details": []
+  }
+}
+```
+
+Important public status codes:
+- `403 CARD_EXPIRED` → Card validity period has ended. Show the **Needs Attention** screen displaying **ONLY Dakshyam Innovations details** from `GET /public/branding`.
+- `403 NEEDS_ACTIVATION` → Card or business is awaiting confirmation or its 10-minute test timer expired. Show the same **Needs Attention** screen.
+
+---
+
+## 4. Roles & Permissions (RBAC)
+
+- `SUPER_ADMIN`: Full access (users, businesses, NFC cards, validity dates, publish/unpublish, platform settings, audit logs, notifications).
+- `STAFF`: Create/manage assigned businesses, register/assign/write/publish NFC cards, set card validity dates, manage catalogues & links, view scoped analytics.
+- `BUSINESS_OWNER`: Manage own businesses, upload WebP work photos, toggle features, manage links, view assigned NFC cards & analytics.
+
+---
+
+## 5. Complete REST API Endpoints (`/api/v1`)
+
+### A. System & Public Endpoints (No Auth Required)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/health` | Returns `{ status, service, version, database, cloudinaryConfigured, tapBaseUrl }` |
+| `GET` | `/public/branding` | Returns Dakshyam Innovations `{ siteName, logoUrl, supportWhatsapp, supportPhone, supportEmail }` |
+| `GET` | `/public/resolve/:redirectToken` | Resolves permanent NFC/QR token. Returns `{ state, testMode?, testExpiresAt?, card?, business? }` where `state` is `ACTIVE`, `EXPIRED`, `NEEDS_ACTIVATION`, `UNASSIGNED`, or `NOT_FOUND`. |
+| `GET` | `/public/businesses/:slug?card=:cardId` | Fetches public digital card `{ business, testMode, testExpiresAt, links, items }`. Strips internal `ownerId` and `staffIds`. Returns `403 CARD_EXPIRED` or `403 NEEDS_ACTIVATION` if expired/unconfirmed. |
+| `POST` | `/public/events` | Records analytics event. Body: `{ businessId, cardId?, source: "NFC"\|"QR"\|"DIRECT", eventType, linkId?, referrer? }`. Valid `eventType`: `VIEW`, `WHATSAPP`, `PHONE`, `EMAIL`, `WEBSITE`, `MAP`, `VCARD`, `SHARE`, `CATALOGUE`, `ENQUIRY`, `LINK_CLICK`, `REVIEW_CLICK`. |
+| `GET` | `/qr/generate?data=<url>&format=png\|svg&size=320` | Generates high-error-correction QR code for `http://` or `https://` URLs. |
+| `POST` | `/vcard` | Returns sanitized `.vcf` vCard 3.0 download. Body: `{ name, slug, phone, email, website, address, city, description }`. |
+| `GET` | `/media/:id` | Serves uploaded WebP image (`Content-Type: image/webp`, `X-Content-Type-Options: nosniff`). |
+| `GET` | `/utils/device` | Returns `{ deviceType, isLikelyBot }`. |
+
+### B. Auth Endpoints
+
+| Method | Path | Body / Headers | Description |
+| --- | --- | --- | --- |
+| `GET` | `/auth/status` | — | Returns `{ needsSetup: boolean }`. |
+| `POST` | `/auth/setup` | `X-Client-Type: mobile`, `{ name, email, phone?, password }` | One-time Super Admin bootstrap claim. |
+| `POST` | `/auth/register` | `X-Client-Type: mobile`, `{ name, email, phone?, password }` | Registers a Business Owner account. |
+| `POST` | `/auth/login` | `X-Client-Type: mobile`, `{ email, password }` | Returns `{ user, token }`. |
+| `POST` | `/auth/logout` | `Authorization: Bearer <token>` | Revokes session token on the server. |
+| `GET` | `/auth/me` | `Authorization: Bearer <token>` | Returns `{ user }`. |
+| `PATCH` | `/auth/profile` | `{ name, phone }` | Updates own display name and phone. |
+| `POST` | `/auth/change-password` | `{ currentPassword, newPassword }` | Changes password & revokes other sessions. |
+
+### C. Businesses & Dynamic Fields
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/businesses` | Lists businesses scoped to caller role. |
+| `GET` | `/businesses/:id` | Gets single authorized business. |
+| `POST` | `/businesses` | Creates business and starts **10-minute live testing timer** (`testExpiresAt`). Supports `businessDetails`, `featureToggles`, `googleReviewUrl`, `ownerId?`. |
+| `PATCH` | `/businesses/:id` | Updates profile, `businessDetails`, `featureToggles`, `googleReviewUrl`, theme, accent color, logo, cover. |
+| `DELETE` | `/businesses/:id` | Deletes business (Owner/Super Admin). |
+| `POST` | `/businesses/:id/publish` | Body: `{ publish: true\|false }` (Admin/Staff). Publishes permanently online or unpublishes. |
+| `POST` | `/businesses/:id/reset-test` | (Admin/Staff) Restarts 10-minute testing countdown. |
+| `POST` | `/businesses/:id/staff` | (Super Admin) Body: `{ staffId }`. Assigns staff access. |
+| `DELETE` | `/businesses/:id/staff/:staffId` | (Super Admin) Revokes staff access. |
+
+### D. Catalogue Work Gallery (WebP + Optional Prices)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/businesses/:id/catalogue` | Lists catalogue/portfolio items. |
+| `POST` | `/businesses/:id/catalogue` | Adds item. Body: `{ name, description?, price?, discountPrice?, showPrice, image?, category?, availability, displayOrder?, isActive? }`. |
+| `PATCH` | `/businesses/:id/catalogue/:itemId` | Toggles `{ showPrice?, isActive? }`. |
+| `DELETE` | `/businesses/:id/catalogue/:itemId` | Removes item. |
+
+### E. Custom Links
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/businesses/:id/links` | Lists custom links. |
+| `POST` | `/businesses/:id/links` | Body: `{ title, url, icon?, displayOrder?, isActive? }`. |
+| `DELETE` | `/businesses/:id/links/:linkId` | Removes custom link. |
+
+### F. NFC Card Inventory, Writing, Test Timer & Validity
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/cards` | Lists NFC cards scoped by role (includes `isPublished`, `testExpiresAt`, `validUntil`). |
+| `POST` | `/cards` | (Admin/Staff) Registers card. Body: `{ serialNumber, cardType, nfcUid?, businessId?, validUntil? }`. |
+| `POST` | `/cards/bulk` | (Admin/Staff) Bulk registers up to 50 cards. Body: `{ serialNumbers: string[], cardType }`. |
+| `POST` | `/cards/:id/assign` | (Admin/Staff) Body: `{ businessId, validUntil? }`. Starts **10-minute testing timer** until confirmed. |
+| `POST` | `/cards/:id/write` | (Admin/Staff) Body: `{ verified: boolean, nfcUid?: string }`. Records write count & UID. When `verified: true`, automatically publishes the card and linked business online. |
+| `POST` | `/cards/:id/publish` | (Admin/Staff) Confirms & publishes the card online. |
+| `PATCH` | `/cards/:id/validity` | (Admin/Staff) Body: `{ validUntil: ISO8601 string \| null }`. Sets or clears card expiry date. |
+| `PATCH` | `/cards/:id/status` | (Admin/Staff) Body: `{ status }`. Statuses: `UNASSIGNED`, `ASSIGNED`, `ACTIVE`, `INACTIVE`, `LOST`, `DAMAGED`, `SUSPENDED`, `RETIRED`. |
+| `DELETE` | `/cards/:id` | (Super Admin) Deletes NFC card record. |
+
+### G. Image Uploads (Mandatory Client-Side WebP Conversion)
+
+On Android, **ALWAYS compress and encode every image to WebP** (`Bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 82, outStream)` on API 30+, or `WEBP` on older APIs, max dimension 1600px, max output size < 2.8 MB) **before** uploading:
+
+1. Call `POST /api/v1/media/sign` with `{ "folder": "di_nfc/catalogue" }` (`di_nfc/logos`, `di_nfc/banners`, or `di_nfc/catalogue`).
+   - If `200 OK`: Upload the WebP binary via multipart POST to `https://api.cloudinary.com/v1_1/{cloudName}/image/upload` using `api_key`, `timestamp`, `folder`, `signature`, and `file`. Save the returned `secure_url`.
+   - If `503 CLOUDINARY_NOT_CONFIGURED`: Fallback to `POST /api/v1/media/upload` with JSON `{ "folder": "...", "dataUrl": "data:image/webp;base64,<base64>" }`. The server verifies `RIFF....WEBP` magic bytes and returns `{ "url": "/api/v1/media/img_..." }`. When loading relative URLs in Coil/Glide, prepend your API origin (without `/api/v1`).
+
+### H. Analytics, Notifications, Users, Audit & Settings
+
+| Method | Path | Role | Description |
+| --- | --- | --- | --- |
+| `GET` | `/analytics/events?limit=500` | Auth | Scoped tap/view/review events. |
+| `GET` | `/notifications` | Auth | Current user notifications. |
+| `POST` | `/notifications` | Super Admin | Body: `{ userId, title, message, type }`. |
+| `PATCH` | `/notifications/:id/read` | Auth | Marks notification read. |
+| `DELETE` | `/notifications/:id` | Auth | Deletes notification. |
+| `GET` | `/users` | Super Admin | Lists all users. |
+| `POST` | `/users` | Super Admin | Creates user (`name`, `email`, `phone?`, `password`, `role`). |
+| `PATCH` | `/users/:id` | Super Admin | Updates `{ role, isActive }`. |
+| `GET` | `/audit` | Super Admin | Immutable audit logs. |
+| `GET` | `/settings` | Super Admin | Gets platform settings. |
+| `PUT` | `/settings` | Super Admin | Saves `{ siteName, tapBaseUrl, supportWhatsapp, supportPhone, supportEmail, defaultCountry }`. |
+
+---
+
+## 6. Feature Toggles Schema (`featureToggles`)
+
+Boolean flags stored on each business:
+`showReviews`, `showCatalogue`, `showPrices`, `showLinks`, `showBusinessDetails`, `showCall`, `showWhatsapp`, `showEmail`, `showWebsite`, `showMap`, `showVcard`, `showShare`, `showQr`, `showWorkingHours`.
+
+All default to `true`. The Android card renderer must hide any UI button or section whose flag is `false`.
+
+---
+
+## 7. Business Categories (`category`) & Dynamic `businessDetails` Keys
+
+- `Cafe & Restaurant`: `cuisine`, `avgCost`, `diningOptions`, `fssai`, `menuUrl`, `reservationUrl`
+- `Clinic & Healthcare`: `doctorName`, `qualifications`, `consultationFee`, `emergencyContact`, `registrationNo`, `appointmentUrl`
+- `Coaching & Education`: `courses`, `faculty`, `mode`, `highlights`, `admissionUrl`
+- `Salon & Wellness`: `services`, `stylist`, `audience`, `bookingMode`, `bookingUrl`
+- `Florist & Events`: `eventTypes`, `deliveryAreas`, `noticePeriod`, `customOrders`, `portfolioUrl`
+- `Retail & Store`: `productLines`, `paymentMethods`, `deliveryInfo`, `returnPolicy`
+- `Professional Service`: `services`, `experience`, `credentials`, `coverage`, `consultUrl`
+- `Other`: `focusArea`, `offerings`, `serviceArea`
+
+---
+
+## 8. Native Android NFC Writer Workflow
+
+1. Fetch cards from `GET /cards` and let Admin/Staff pick a card (or scan an existing tag).
+2. Compose the NDEF URI record: `https://<tapBaseUrl>/c/<redirectToken>` (e.g. `<= 60 bytes`, fits easily inside NTAG213's 137-byte safe limit).
+3. Put `NfcAdapter` into foreground dispatch / reader mode and write `NdefMessage(NdefRecord.createUri(url))`.
+4. Read back the tag immediately to verify the URI matches byte-for-byte, and capture the tag hardware UID (`tag.id.joinToString(":") { "%02X".format(it) }`).
+5. Call `POST /api/v1/cards/:id/write` with `{ "verified": true, "nfcUid": "<UID>" }`. This marks the card written, verified, and automatically confirms it published online.
+
+---
+
+## 9. Key Screens to Build in Android
+
+1. **Splash & Login / Initial Setup** (displays Dakshyam Innovations logo, checks `GET /auth/status`).
+2. **Overview Dashboard** (KPIs + 7-day tap trend + Review Clicks count).
+3. **Businesses List & Create Form** (dynamic category fields, Google Review link, live 10-minute test countdown badge, Publish button for Admin/Staff).
+4. **Business Detail Studio** (Profile & Dynamic Fields, 14 Feature Toggle switches, WebP Work Gallery with optional price + inline price toggle, Custom Links, QR Code).
+5. **NFC Inventory** (Permanent `/c/token`, status chip, live 10m countdown, validity date badge, Confirm Publish, Assign dialog with validity picker, Set Validity modal).
+6. **Native NFC Writer** (NTAG213 byte meter, one-tap write, auto read-back verify, UID capture, confirm online).
+7. **QR Standee Export** (PNG share/print with Dakshyam Innovations footer logo).
+8. **Needs Attention / Expired Preview** (shows only Dakshyam Innovations logo + WhatsApp/Call/Email actions from `/public/branding`).
+9. **Users, Audit Logs & Settings** (Super Admin only, includes Support Phone & Email configuration).

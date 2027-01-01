@@ -1,0 +1,279 @@
+// DI NFC — Standalone PostgreSQL + Prisma Schema
+// For self-hosted / dedicated PostgreSQL deployments (zero payment/billing/subscription models).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  STAFF
+  BUSINESS_OWNER
+}
+
+enum BusinessStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum CardStatus {
+  UNASSIGNED
+  ASSIGNED
+  ACTIVE
+  INACTIVE
+  LOST
+  DAMAGED
+  SUSPENDED
+  RETIRED
+}
+
+enum CardType {
+  NTAG213
+  NTAG215
+  NTAG216
+  METAL
+  PVC
+  STANDEE
+}
+
+enum AvailabilityStatus {
+  IN_STOCK
+  OUT_OF_STOCK
+  ON_ORDER
+}
+
+enum EventSource {
+  NFC
+  QR
+  DIRECT
+}
+
+enum EventType {
+  VIEW
+  WHATSAPP
+  PHONE
+  EMAIL
+  WEBSITE
+  MAP
+  VCARD
+  SHARE
+  CATALOGUE
+  ENQUIRY
+  LINK_CLICK
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  CARD
+  BUSINESS
+}
+
+model User {
+  id              String                    @id @default(cuid())
+  name            String                    @db.VarChar(120)
+  email           String                    @unique @db.VarChar(200)
+  phone           String?                   @db.VarChar(30)
+  passwordHash    String
+  role            UserRole                  @default(BUSINESS_OWNER)
+  isActive        Boolean                   @default(true)
+  emailVerifiedAt DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  businesses       Business[]
+  createdCards     NFCCard[]                 @relation("CardCreator")
+  assignedCards    NFCCard[]                 @relation("CardAssigner")
+  staffAssignments StaffBusinessAssignment[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+
+  @@index([role, isActive])
+}
+
+model Business {
+  id           String         @id @default(cuid())
+  ownerId      String
+  name         String         @db.VarChar(120)
+  slug         String         @unique @db.VarChar(80)
+  category     String         @db.VarChar(60)
+  description  String?        @db.Text
+  logo         String?        @db.VarChar(1000)
+  coverImage   String?        @db.VarChar(1000)
+  phone        String?        @db.VarChar(30)
+  whatsapp     String?        @db.VarChar(30)
+  email        String?        @db.VarChar(200)
+  website      String?        @db.VarChar(500)
+  address      String?        @db.Text
+  city         String?        @db.VarChar(80)
+  state        String?        @db.VarChar(80)
+  country      String?        @db.VarChar(80)
+  latitude     Float?
+  longitude    Float?
+  workingHours String?        @db.VarChar(300)
+  themePreset  String         @default("light") @db.VarChar(16)
+  accentColor  String         @default("#D97706") @db.VarChar(16)
+  isVerified   Boolean        @default(false)
+  status       BusinessStatus @default(ACTIVE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  owner            User                      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  cards            NFCCard[]
+  catalogueItems   CatalogueItem[]
+  links            BusinessLink[]
+  tapEvents        TapEvent[]
+  linkClicks       LinkClick[]
+  staffAssignments StaffBusinessAssignment[]
+
+  @@index([ownerId])
+  @@index([status, category])
+  @@index([city])
+}
+
+model NFCCard {
+  id            String     @id @default(cuid())
+  serialNumber  String     @unique @db.VarChar(40)
+  nfcUid        String?    @db.VarChar(64)
+  cardType      CardType   @default(NTAG213)
+  businessId    String?
+  redirectToken String     @unique @db.VarChar(64)
+  status        CardStatus @default(UNASSIGNED)
+  assignedAt    DateTime?
+  writtenAt     DateTime?
+  verifiedAt    DateTime?
+  lastUsedAt    DateTime?
+  writeCount    Int        @default(0)
+  createdById   String
+  assignedById  String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  business   Business?  @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  createdBy  User       @relation("CardCreator", fields: [createdById], references: [id])
+  assignedBy User?      @relation("CardAssigner", fields: [assignedById], references: [id])
+  tapEvents  TapEvent[]
+
+  @@index([businessId])
+  @@index([status])
+}
+
+model CatalogueItem {
+  id            String             @id @default(cuid())
+  businessId    String
+  name          String             @db.VarChar(120)
+  description   String?            @db.VarChar(500)
+  price         Decimal?           @db.Decimal(10, 2)
+  discountPrice Decimal?           @db.Decimal(10, 2)
+  image         String?            @db.VarChar(1000)
+  category      String?            @db.VarChar(60)
+  availability  AvailabilityStatus @default(IN_STOCK)
+  displayOrder  Int                @default(0)
+  isActive      Boolean            @default(true)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, isActive, displayOrder])
+}
+
+model BusinessLink {
+  id           String   @id @default(cuid())
+  businessId   String
+  title        String   @db.VarChar(80)
+  url          String   @db.VarChar(500)
+  icon         String   @default("link") @db.VarChar(40)
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business   Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  linkClicks LinkClick[]
+
+  @@index([businessId, isActive, displayOrder])
+}
+
+model TapEvent {
+  id                     String      @id @default(cuid())
+  businessId             String
+  cardId                 String?
+  source                 EventSource @default(DIRECT)
+  eventType              EventType   @default(VIEW)
+  visitorFingerprintHash String?     @db.VarChar(128)
+  referrer               String?     @db.VarChar(300)
+  userAgent              String?     @db.VarChar(300)
+  createdAt              DateTime    @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  card     NFCCard? @relation(fields: [cardId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@index([cardId, createdAt])
+  @@index([source, eventType])
+}
+
+model LinkClick {
+  id         String      @id @default(cuid())
+  businessId String
+  linkId     String
+  source     EventSource @default(DIRECT)
+  createdAt  DateTime    @default(now())
+
+  business Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  link     BusinessLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@index([linkId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  title     String           @db.VarChar(120)
+  message   String           @db.VarChar(500)
+  type      NotificationType @default(INFO)
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String   @db.VarChar(80)
+  entityType String   @db.VarChar(60)
+  entityId   String   @db.VarChar(128)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model StaffBusinessAssignment {
+  id         String   @id @default(cuid())
+  staffId    String
+  businessId String
+  createdAt  DateTime @default(now())
+
+  staff    User     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, businessId])
+  @@index([businessId])
+}

@@ -1,0 +1,75 @@
+export const openApiSpec = {
+  openapi: '3.0.3',
+  info: {
+    title: 'DI NFC Platform API',
+    version: '2.1.0',
+    description:
+      'Production REST API for DI NFC (Dakshyam Innovations) backed by Supabase PostgreSQL. Supports HttpOnly cookie sessions for web and Bearer token sessions for native Android apps (X-Client-Type: mobile).',
+  },
+  servers: [{ url: '/api/v1', description: 'Current host' }],
+  components: {
+    securitySchemes: {
+      cookieAuth: { type: 'apiKey', in: 'cookie', name: 'di_nfc_session' },
+      bearerAuth: { type: 'http', scheme: 'bearer' },
+    },
+  },
+  paths: {
+    '/health': { get: { summary: 'Health & PostgreSQL connectivity check', responses: { '200': { description: 'OK' } } } },
+    '/public/branding': { get: { summary: 'Public Dakshyam Innovations logo & support contact details', responses: { '200': { description: 'OK' } } } },
+    '/public/resolve/{redirectToken}': { get: { summary: 'Resolve permanent NFC/QR redirect token (enforces 10m test window & card validity)', responses: { '200': { description: 'OK' } } } },
+    '/public/businesses/{slug}': { get: { summary: 'Fetch public digital card profile, links, and catalogue (strips ownerId/staffIds)', responses: { '200': { description: 'OK' }, '403': { description: 'Expired or needs activation' }, '404': { description: 'Not found' } } } },
+    '/public/events': { post: { summary: 'Record tap, scan, or interaction event (including REVIEW_CLICK)', responses: { '201': { description: 'Recorded' } } } },
+    '/auth/status': { get: { summary: 'Check whether initial Super Admin setup is required', responses: { '200': { description: 'OK' } } } },
+    '/auth/setup': { post: { summary: 'One-time Super Admin bootstrap claim', responses: { '201': { description: 'Created' }, '403': { description: 'Locked' } } } },
+    '/auth/register': { post: { summary: 'Register a Business Owner account', responses: { '201': { description: 'Created' } } } },
+    '/auth/login': { post: { summary: 'Authenticate with email & password (send X-Client-Type: mobile to receive Bearer token)', responses: { '200': { description: 'Authenticated' }, '401': { description: 'Invalid credentials' } } } },
+    '/auth/logout': { post: { summary: 'Revoke session and clear cookie', responses: { '200': { description: 'Logged out' } } } },
+    '/auth/me': { get: { summary: 'Current authenticated user profile', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' }, '401': { description: 'Unauthorized' } } } },
+    '/auth/profile': { patch: { summary: 'Update authenticated user profile', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } } },
+    '/auth/change-password': { post: { summary: 'Change password and revoke other sessions', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } } },
+    '/businesses': {
+      get: { summary: 'List authorized businesses', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+      post: { summary: 'Create business profile (starts 10-minute test timer)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '201': { description: 'Created' } } },
+    },
+    '/businesses/{id}': {
+      get: { summary: 'Get authorized business profile', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+      patch: { summary: 'Update business profile, dynamic fields, and featureToggles', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } },
+      delete: { summary: 'Delete business profile', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Deleted' } } },
+    },
+    '/businesses/{id}/publish': { post: { summary: 'Publish or unpublish business online (Admin/Staff)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } } },
+    '/businesses/{id}/reset-test': { post: { summary: 'Restart 10-minute live testing timer (Admin/Staff)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Reset' } } } },
+    '/businesses/{id}/catalogue': {
+      get: { summary: 'List catalogue work items', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+      post: { summary: 'Add catalogue work photo item (supports optional price + showPrice)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '201': { description: 'Created' } } },
+    },
+    '/businesses/{id}/catalogue/{itemId}': {
+      patch: { summary: 'Toggle showPrice or isActive on catalogue item', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } },
+      delete: { summary: 'Delete catalogue item', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Deleted' } } },
+    },
+    '/businesses/{id}/links': {
+      get: { summary: 'List custom business links', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+      post: { summary: 'Add custom business link', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '201': { description: 'Created' } } },
+    },
+    '/cards': {
+      get: { summary: 'List NFC cards scoped by role', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+      post: { summary: 'Register NFC card with optional validUntil date (Admin/Staff)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '201': { description: 'Created' } } },
+    },
+    '/cards/{id}/assign': { post: { summary: 'Assign card to business (starts 10-minute test window)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Assigned' } } } },
+    '/cards/{id}/write': { post: { summary: 'Record physical NFC write (verified=true also publishes card)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Recorded' } } } },
+    '/cards/{id}/publish': { post: { summary: 'Confirm and publish card online (Admin/Staff)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Published' } } } },
+    '/cards/{id}/validity': { patch: { summary: 'Set or clear card validUntil expiry date (Admin/Staff)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } } },
+    '/cards/{id}/status': { patch: { summary: 'Update NFC card status (Admin/Staff)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } } },
+    '/media/sign': { post: { summary: 'Sign Cloudinary direct upload params (Authenticated)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Signed params' } } } },
+    '/media/upload': { post: { summary: 'Upload WebP dataUrl (RIFF/WEBP magic byte checked, max 3MB)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '201': { description: 'Uploaded' } } } },
+    '/media/{id}': { get: { summary: 'Serve WebP media asset with nosniff header', responses: { '200': { description: 'image/webp' }, '404': { description: 'Not found' } } } },
+    '/analytics/events': { get: { summary: 'Query scoped tap events', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } } },
+    '/users': { get: { summary: 'List platform users (Super Admin)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } } },
+    '/audit': { get: { summary: 'Immutable audit logs (Super Admin)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } } },
+    '/settings': {
+      get: { summary: 'Get platform settings (Super Admin)', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+      put: { summary: 'Update platform settings including supportPhone & supportEmail', security: [{ cookieAuth: [] }, { bearerAuth: [] }], responses: { '200': { description: 'Updated' } } },
+    },
+    '/qr/generate': { get: { summary: 'Generate SVG or PNG QR code for safe HTTP(S) URL', responses: { '200': { description: 'QR image' } } } },
+    '/vcard': { post: { summary: 'Generate sanitized vCard 3.0 (.vcf)', responses: { '200': { description: 'vCard download' } } } },
+  },
+};

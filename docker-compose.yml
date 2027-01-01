@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: di_nfc
+      POSTGRES_USER: di_nfc
+      POSTGRES_PASSWORD: change_me_in_env
+    ports:
+      - "5432:5432"
+    volumes:
+      - di_nfc_pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://di_nfc:change_me_in_env@postgres:5432/di_nfc?schema=public
+      TAP_BASE_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+
+volumes:
+  di_nfc_pgdata:
